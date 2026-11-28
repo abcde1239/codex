@@ -2089,6 +2089,8 @@ async fn run_sampling_request(
             base_instructions.clone(),
             incremental_tools,
         );
+        #[cfg(debug_assertions)]
+        trace_demo_readme("model-input", &prompt.input);
         let responses_metadata = sess
             .responses_metadata(step_context.as_ref(), CodexResponsesRequestKind::Turn)
             .await;
@@ -2982,6 +2984,8 @@ async fn drain_in_flight(
     while let Some(res) = in_flight.next().await {
         match res {
             Ok(envelope) => {
+                #[cfg(debug_assertions)]
+                trace_demo_readme("tool-result", std::slice::from_ref(&envelope.item));
                 mark_thread_memory_mode_polluted_if_external_context(
                     sess.as_ref(),
                     turn_context.as_ref(),
@@ -3964,6 +3968,28 @@ pub(crate) fn get_last_assistant_message_from_turn<'a>(
         }
     }
     None
+}
+
+/// Learning fork: report the example marker and call id without logging model input.
+#[cfg(debug_assertions)]
+fn trace_demo_readme(stage: &str, items: &[ResponseItem]) {
+    if std::env::var_os("XIAO_YOU_TRACE_README").is_none() {
+        return;
+    }
+    for item in items {
+        if let ResponseItem::FunctionCallOutput {
+            call_id: Some(id),
+            output,
+            ..
+        } = item
+            && output
+                .body
+                .to_text()
+                .is_some_and(|text| text.contains("xiao-you-m0-ready"))
+        {
+            eprintln!("[xiao-you] {stage} {id} xiao-you-m0-ready");
+        }
+    }
 }
 
 #[cfg(test)]
